@@ -1,0 +1,6 @@
+{
+  "name": "DawaDesk",
+  "description": "Complete pharmacy management system with POS checkout, inventory and expiry tracking, prescriptions, patient records, suppliers, financial reports, and TZS/KES/USD multi-currency support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
