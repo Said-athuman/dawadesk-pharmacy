@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import type {
   CurrencyCode,
   Medicine,
@@ -12,13 +13,19 @@ import type {
   Sale,
   Supplier,
 } from './types/pharmacy';
-import { getStockState, todayISO } from './lib/currency';
+import { formatDateShort, formatMoney, getStockState, todayISO } from './lib/currency';
 import { createSeedState } from './lib/seedData';
 import {
   clearAllPharmacyData,
   loadPharmacyState,
   savePharmacyState,
 } from './lib/storage';
+import {
+  clearGmailToken,
+  googleSignInForGmail,
+  initGmailAuth,
+  logoutGmail,
+} from './lib/gmailAuth';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopHeader } from './components/layout/TopHeader';
 import { ReceiptModal } from './components/ui/ReceiptModal';
@@ -28,6 +35,7 @@ import { InventoryView } from './components/views/InventoryView';
 import { PrescriptionsView } from './components/views/PrescriptionsView';
 import { PatientsView } from './components/views/PatientsView';
 import { SuppliersView } from './components/views/SuppliersView';
+import { GmailView, type EmailDraft } from './components/views/GmailView';
 import { ReportsView } from './components/views/ReportsView';
 import { SettingsView } from './components/views/SettingsView';
 
@@ -44,9 +52,154 @@ export default function App() {
   const [posPatientId, setPosPatientId] = useState<string>('');
   const [toast, setToast] = useState<string | null>(null);
 
+  // Gmail OAuth state (token kept strictly in memory)
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [needsAuth, setNeedsAuth] = useState(true);
+  const [gmailUser, setGmailUser] = useState<User | null>(null);
+  const [gmailToken, setGmailToken] = useState<string | null>(null);
+  const [isSigningInGmail, setIsSigningInGmail] = useState(false);
+  const [gmailAuthNotice, setGmailAuthNotice] = useState<string | null>(null);
+  const [pendingEmailDraft, setPendingEmailDraft] = useState<EmailDraft | null>(null);
+
   useEffect(() => {
     savePharmacyState(state);
   }, [state]);
+
+  useEffect(() => {
+    const unsubscribe = initGmailAuth(
+      (signedInUser, accessToken) => {
+        setGmailUser(signedInUser);
+        setGmailToken(accessToken);
+        setNeedsAuth(false);
+        setIsCheckingAuth(false);
+      },
+      () => {
+        setGmailUser(null);
+        setGmailToken(null);
+        setNeedsAuth(true);
+        setIsCheckingAuth(false);
+      }
+    );
+    return unsubscribe;
+  }, []);
+
+  const handleGmailSignIn = async () => {
+    setIsSigningInGmail(true);
+    setGmailAuthNotice(null);
+    try {
+      const result = await googleSignInForGmail();
+      setGmailUser(result.user);
+      setGmailToken(result.accessToken);
+      setNeedsAuth(false);
+      showToast(`Connected Gmail (${result.user.email ?? 'account'}).`);
+    } catch (err) {
+      console.error('Gmail sign-in failed:', err);
+      setGmailAuthNotice(
+        'Sign-in was cancelled or blocked. Please allow pop-ups and try again.'
+      );
+    } finally {
+      setIsSigningInGmail(false);
+    }
+  };
+
+  const handleGmailSignOut = async () => {
+    await logoutGmail();
+    setGmailUser(null);
+    setGmailToken(null);
+    setNeedsAuth(true);
+    showToast('Signed out of Gmail.');
+  };
+
+  const handleGmailSessionExpired = () => {
+    clearGmailToken();
+    setGmailToken(null);
+    setNeedsAuth(true);
+    setGmailAuthNotice('Your Gmail session expired. Please sign in again.');
+  };
+
+  const handleEmailReceipt = (sale: Sale) => {
+    const { currency, exchangeRates } = state.settings;
+    const fmt = (tzs: number) => formatMoney(tzs, currency, exchangeRates);
+    const itemsText = sale.items
+      .map(
+        (i) =>
+          `- ${i.medicineName} (x${i.quantity}) @ ${fmt(i.unitPriceTZS)} = ${fmt(
+            i.lineTotalTZS
+          )}`
+      )
+      .join('\n');
+
+    setPendingEmailDraft({
+      to: '',
+      subject: `Receipt ${sale.receiptNumber} — ${state.settings.pharmacyName}`,
+      body: [
+        `Hello ${sale.patientName},`,
+        '',
+        `Thank you for visiting ${state.settings.pharmacyName}. Here is your receipt summary:`,
+        '',
+        `Receipt No.: ${sale.receiptNumber}`,
+        `Payment Method: ${sale.paymentMethod}`,
+        '',
+        itemsText,
+        '',
+        `Total (${currency}): ${fmt(sale.totalTZS)}`,
+        '',
+        state.settings.receiptFooter,
+        '',
+        `Served by ${sale.cashierName}`,
+        state.settings.phone,
+      ].join('\n'),
+    });
+    setActiveSection('gmail');
+  };
+
+  const handleEmailPurchaseOrder = (po: PurchaseOrder) => {
+    const supplier = state.suppliers.find((s) => s.id === po.supplierId);
+    const { currency, exchangeRates } = state.settings;
+    const fmt = (tzs: number) => formatMoney(tzs, currency, exchangeRates);
+    const itemsText = po.items
+      .map(
+        (i) =>
+          `- ${i.medicineName} | Qty: ${i.quantity} | Batch: ${i.batchNumber} | Target Expiry: ${i.expiryDate}`
+      )
+      .join('\n');
+
+    setPendingEmailDraft({
+      to: supplier?.email ?? '',
+      subject: `Purchase Order ${po.poNumber} — ${state.settings.pharmacyName}`,
+      body: [
+        `Hello ${supplier?.contactPerson ?? po.supplierName},`,
+        '',
+        `Please process the following purchase order for ${state.settings.pharmacyName}:`,
+        '',
+        `PO Number: ${po.poNumber}`,
+        `Expected Delivery: ${formatDateShort(po.expectedDate)}`,
+        '',
+        itemsText,
+        '',
+        `Estimated Total (${currency}): ${fmt(po.totalCostTZS)}`,
+        po.notes ? `Notes: ${po.notes}` : '',
+        '',
+        `Delivery Address: ${state.settings.address}`,
+        `Phone: ${state.settings.phone}`,
+        '',
+        `Regards,`,
+        state.settings.activeStaffName,
+      ]
+        .filter((line) => line !== undefined)
+        .join('\n'),
+    });
+    setActiveSection('gmail');
+  };
+
+  const handleEmailSupplier = (supplier: Supplier) => {
+    setPendingEmailDraft({
+      to: supplier.email,
+      subject: `Stock Inquiry — ${state.settings.pharmacyName}`,
+      body: `Hello ${supplier.contactPerson},\n\nWe would like to check availability and current wholesale pricing.\n\nRegards,\n${state.settings.activeStaffName}\n${state.settings.pharmacyName}\n${state.settings.phone}`,
+    });
+    setActiveSection('gmail');
+  };
 
   const showToast = (message: string) => {
     setToast(message);
@@ -371,6 +524,26 @@ export default function App() {
               onAddPurchaseOrder={handleAddPurchaseOrder}
               onReceivePurchaseOrder={handleReceivePurchaseOrder}
               onCancelPurchaseOrder={handleCancelPurchaseOrder}
+              onEmailPurchaseOrder={handleEmailPurchaseOrder}
+              onEmailSupplier={handleEmailSupplier}
+            />
+          )}
+
+          {activeSection === 'gmail' && (
+            <GmailView
+              settings={state.settings}
+              user={gmailUser}
+              token={gmailToken}
+              isCheckingAuth={isCheckingAuth}
+              needsAuth={needsAuth}
+              isSigningIn={isSigningInGmail}
+              authNotice={gmailAuthNotice}
+              onSignIn={() => void handleGmailSignIn()}
+              onSignOut={() => void handleGmailSignOut()}
+              onSessionExpired={handleGmailSessionExpired}
+              pendingDraft={pendingEmailDraft}
+              onClearPendingDraft={() => setPendingEmailDraft(null)}
+              onNotify={showToast}
             />
           )}
 
@@ -391,6 +564,7 @@ export default function App() {
         sale={receiptSale}
         settings={state.settings}
         onClose={() => setReceiptSale(null)}
+        onEmailReceipt={handleEmailReceipt}
       />
 
       {toast && (

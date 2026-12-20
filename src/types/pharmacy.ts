@@ -9,6 +9,7 @@ export type NavSection =
   | 'prescriptions'
   | 'patients'
   | 'suppliers'
+  | 'gmail'
   | 'reports'
   | 'settings';
 

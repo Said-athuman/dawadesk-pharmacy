@@ -3,6 +3,7 @@ import {
   ClipboardList,
   Cross,
   LayoutDashboard,
+  Mail,
   Package,
   Settings,
   ShoppingCart,
@@ -66,6 +67,7 @@ export function Sidebar({
       items: [
         { id: 'patients', label: 'Patients', icon: Users },
         { id: 'suppliers', label: 'Suppliers & Orders', icon: Truck },
+        { id: 'gmail', label: 'Gmail', icon: Mail },
         { id: 'reports', label: 'Reports', icon: BarChart3 },
       ],
     },

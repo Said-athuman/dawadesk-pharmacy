@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, Mail, Plus, Trash2 } from 'lucide-react';
 import type {
   Medicine,
   PharmacySettings,
@@ -25,6 +25,8 @@ interface SuppliersViewProps {
   onAddPurchaseOrder: (po: PurchaseOrder) => void;
   onReceivePurchaseOrder: (poId: string) => void;
   onCancelPurchaseOrder: (poId: string) => void;
+  onEmailPurchaseOrder?: (po: PurchaseOrder) => void;
+  onEmailSupplier?: (supplier: Supplier) => void;
 }
 
 export function SuppliersView({
@@ -36,6 +38,8 @@ export function SuppliersView({
   onAddPurchaseOrder,
   onReceivePurchaseOrder,
   onCancelPurchaseOrder,
+  onEmailPurchaseOrder,
+  onEmailSupplier,
 }: SuppliersViewProps) {
   const { currency, exchangeRates } = settings;
   const fmt = (tzs: number) => formatMoney(tzs, currency, exchangeRates);
@@ -268,29 +272,41 @@ export function SuppliersView({
                         {fmt(po.totalCostTZS)}
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                        {po.status === 'Ordered' ? (
-                          <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex items-center gap-2">
+                          {onEmailPurchaseOrder && (
                             <button
                               type="button"
-                              onClick={() => onReceivePurchaseOrder(po.id)}
-                              className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100"
+                              onClick={() => onEmailPurchaseOrder(po)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Receive Stock
+                              <Mail className="h-3.5 w-3.5" />
+                              Email
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => onCancelPurchaseOrder(po.id)}
-                              className="text-xs text-slate-500 hover:text-red-700"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400">
-                            {po.receivedDate ? formatDateShort(po.receivedDate) : '—'}
-                          </span>
-                        )}
+                          )}
+                          {po.status === 'Ordered' ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onReceivePurchaseOrder(po.id)}
+                                className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Receive Stock
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onCancelPurchaseOrder(po.id)}
+                                className="text-xs text-slate-500 hover:text-red-700"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-xs text-slate-400">
+                              {po.receivedDate ? formatDateShort(po.receivedDate) : '—'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -320,9 +336,21 @@ export function SuppliersView({
                 <p className="font-mono">{s.phone}</p>
                 <p>{s.email}</p>
               </div>
-              <p className="pt-1 text-xs text-slate-500">
-                Supplies: {s.categories.join(' · ')}
-              </p>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <p className="text-xs text-slate-500">
+                  Supplies: {s.categories.join(' · ')}
+                </p>
+                {onEmailSupplier && s.email && (
+                  <button
+                    type="button"
+                    onClick={() => onEmailSupplier(s)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Email
+                  </button>
+                )}
+              </div>
             </article>
           ))}
         </section>

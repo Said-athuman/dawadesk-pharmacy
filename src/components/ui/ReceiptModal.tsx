@@ -1,4 +1,4 @@
-import { Printer, X } from 'lucide-react';
+import { Mail, Printer, X } from 'lucide-react';
 import type { PharmacySettings, Sale } from '../../types/pharmacy';
 import { formatDateTime, formatMoney } from '../../lib/currency';
 
@@ -6,9 +6,15 @@ interface ReceiptModalProps {
   sale: Sale | null;
   settings: PharmacySettings;
   onClose: () => void;
+  onEmailReceipt?: (sale: Sale) => void;
 }
 
-export function ReceiptModal({ sale, settings, onClose }: ReceiptModalProps) {
+export function ReceiptModal({
+  sale,
+  settings,
+  onClose,
+  onEmailReceipt,
+}: ReceiptModalProps) {
   if (!sale) return null;
 
   const { currency, exchangeRates } = settings;
@@ -28,6 +34,19 @@ export function ReceiptModal({ sale, settings, onClose }: ReceiptModalProps) {
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 no-print">
           <h2 className="text-sm font-semibold text-slate-900">Sale Receipt</h2>
           <div className="flex items-center gap-2">
+            {onEmailReceipt && (
+              <button
+                type="button"
+                onClick={() => {
+                  onEmailReceipt(sale);
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                Email
+              </button>
+            )}
             <button
               type="button"
               onClick={() => window.print()}

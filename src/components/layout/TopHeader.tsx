@@ -17,6 +17,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   prescriptions: 'Prescriptions',
   patients: 'Patients',
   suppliers: 'Suppliers & Purchase Orders',
+  gmail: 'Gmail Inbox',
   reports: 'Financial Reports',
   settings: 'Settings',
 };
